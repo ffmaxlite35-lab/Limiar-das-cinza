@@ -1,3 +1,4 @@
+
 package br.com.limiar.cinzas;
 
 import java.util.ArrayList;
@@ -16,12 +17,38 @@ public final class Game {
     final ArrayList<Shot> shots = new ArrayList<>();
     final ArrayList<Wall> walls = new ArrayList<>();
     int stage, kills, unlocked, skillIndex, flasks=3, checkpoint, generation;
+    int souls=0, level=1, relics=0, weaponLevel=1;
+    boolean sprinting=false;
+    float locomotion=0;
+    final ArrayList<Loot> loot=new ArrayList<>();
     float x=0,z=17,face=180,hp=100,maxHp=100,stamina=100,mana=100;
     float moveX,moveZ,yaw,attack,roll,invulnerable,cooldown,skillFlash,time,noticeTime;
     float rollX,rollZ;
     boolean finished, paused, bossSpawned, gateOpen, saveRequested, blocking;
     String notice="Explore a região e enfrente seu guardião.";
 
+    static class Loot {
+        final float x,z; final int value; boolean collected;
+        Loot(float x,float z,int value){this.x=x;this.z=z;this.value=value;}
+    }
+    void levelUp(){
+        int cost=25+level*20;
+        if(souls<cost){say("Cinzas insuficientes: "+cost);return;}
+        souls-=cost;level++;maxHp+=12;hp=maxHp;saveRequested=true;
+        say("Nível "+level+" alcançado! Vida máxima aumentada.");
+    }
+    void improveWeapon(){
+        int cost=35+weaponLevel*30;
+        if(souls<cost){say("Cinzas insuficientes: "+cost);return;}
+        souls-=cost;weaponLevel++;saveRequested=true;
+        say("Arma aprimorada para +"+weaponLevel);
+    }
+    void collectLoot(){
+        for(Loot l:loot)if(!l.collected&&dist(x,z,l.x,l.z)<1.8f){
+            l.collected=true;relics++;souls+=l.value;saveRequested=true;
+            say("Relíquia encontrada! +"+l.value+" cinzas.");
+        }
+    }
     static class Wall {
         final float x,z,w,d,h;
         Wall(float x,float z,float w,float d,float h){this.x=x;this.z=z;this.w=w;this.d=d;this.h=h;}
@@ -49,11 +76,11 @@ public final class Game {
         unlocked=stage;maxHp=100+stage*15;hp=maxHp;finished=won;makeArea();
     }
     void makeArea(){
-        generation++;unlocked=stage;skillIndex=Math.max(0,stage-1);walls.clear();enemies.clear();shots.clear();bossSpawned=false;gateOpen=false;
+        generation++;unlocked=stage;skillIndex=Math.max(0,stage-1);walls.clear();enemies.clear();shots.clear();loot.clear();bossSpawned=false;gateOpen=false;
         x=0;z=17;face=180;hp=maxHp;stamina=mana=100;flasks=3;attack=roll=invulnerable=cooldown=0;
         if(stage==0){ for(int i=-1;i<=1;i+=2){wall(i*9,8,2,3,4);wall(i*11,-5,3,3,3.5f);} }
         if(stage==1){ for(int side=-1;side<=1;side+=2) for(int i=0;i<3;i++)wall(side*(7+i%2*6),13-i*9,5,2,5);}
-              if(stage==2){for(int i=0;i<5;i++)wall((i%2==0?-1:1)*(8+(i%3)*2),12-i*6,2.8f,2.8f,3+i%2);}
+        if(stage==2){for(int i=0;i<5;i++)wall((i%2==0?-1:1)*(8+(i%3)*2),12-i*6,2.8f,2.8f,3+i%2);}
         if(stage==3){for(int i=-1;i<=1;i+=2){wall(i*12,7,4,4,8);wall(i*12,-10,4,4,8);wall(i*7,1,4,1.1f,3);}}
         if(stage==4){for(int i=-1;i<=1;i+=2){wall(i*9,10,2,6,6);wall(i*9,-6,2,6,6);wall(i*4,-16,2,2,5);}}
         Random rng=new Random(803+stage);
@@ -67,7 +94,11 @@ public final class Game {
             }
             if(placed)enemies.add(new Enemy(types[i],-1,ex,ez,40+stage*13+(types[i]==GOLEM?22:0)));
         }
-        say(AREAS[stage]+" · Derrote os inimigos e abra a arena.");
+        for(int i=0;i<6;i++){
+            float lx=-11+((i*7+stage*3)%23),lz=-14+((i*9+stage*5)%29);
+            if(free(lx,lz,.6f))loot.add(new Loot(lx,lz,10+stage*8+i*3));
+        }
+        say(AREAS[stage]+" · Explore, colete relíquias e enfrente o guardião.");
     }
     void wall(float x,float z,float w,float d,float h){walls.add(new Wall(x,z,w,d,h));}
     boolean free(float x,float z,float r){
@@ -83,7 +114,7 @@ public final class Game {
         stamina-=17;attack=.46f;cooldown=.58f;
         Enemy nearest=null;float best=3.1f;
         for(Enemy e:enemies)if(e.hp>0&&dist(x,z,e.x,e.z)<best){best=dist(x,z,e.x,e.z);nearest=e;}
-        if(nearest!=null){face=angle(nearest.x-x,nearest.z-z);damage(nearest,29+stage*7);}
+        if(nearest!=null){face=angle(nearest.x-x,nearest.z-z);damage(nearest,29+stage*7+(weaponLevel-1)*9);}
     }
     void dodge(){
         if(paused||finished||roll>0||stamina<24)return;
@@ -108,7 +139,7 @@ public final class Game {
         say(SKILLS[skillIndex]);
     }
     void damage(Enemy e,float n){e.hp=Math.max(0,e.hp-n);e.flash=.2f;}
-      void hurt(float damage){
+    void hurt(float damage){
         if(invulnerable>0)return;
         if(blocking&&stamina>12){stamina-=12;damage*=.28f;}
         hp=Math.max(0,hp-damage);invulnerable=.55f;
@@ -134,9 +165,9 @@ public final class Game {
             return;
         }
         switch(e.bossKind){
-            case 0: if(d<5.2f)hurt(22);break; // Sweeping attack
-            case 1: for(int i=-2;i<=2;i++)shoot(e,dx,dz,false,i*.22f);break; // Magic fan
-            case 2: if(d<7.5f)hurt(32);break; // Ground stomp
+            case 0: if(d<5.2f)hurt(22);break;
+            case 1: for(int i=-2;i<=2;i++)shoot(e,dx,dz,false,i*.22f);break;
+            case 2: if(d<7.5f)hurt(32);break;
             case 3: if(e.pattern%2==0)shoot(e,dx,dz,true,0);else if(d<4.7f)hurt(27);break;
             default: if(e.pattern%2==0){for(int i=0;i<8;i++)shoot(e,dx,dz,false,i*(float)Math.PI/4);}
                 else if(d<6.4f)hurt(34);break;
@@ -149,15 +180,18 @@ public final class Game {
         invulnerable=Math.max(0,invulnerable-dt);cooldown=Math.max(0,cooldown-dt);skillFlash=Math.max(0,skillFlash-dt);
         stamina=Math.min(100,stamina+dt*(blocking?7:19));mana=Math.min(100,mana+dt*4);
         float len=(float)Math.hypot(moveX,moveZ);
+        float target=len>.05f?(sprinting&&stamina>2?1f:.6f):0f;
+        locomotion+=(target-locomotion)*Math.min(1f,dt*9f);
+        if(sprinting&&len>.05f&&roll<=0)stamina=Math.max(0,stamina-dt*12);
+        collectLoot();
         if(roll>0)move(rollX*dt*12,rollZ*dt*12);
         else if(len>.05f){
             float angle=(float)Math.toRadians(yaw),c=(float)Math.cos(angle),s=(float)Math.sin(angle);
             float dx=(moveX*c+moveZ*s)/Math.max(1,len),dz=(-moveX*s+moveZ*c)/Math.max(1,len);
             if(attack<=0)face=angle(dx,dz);
-            float speed=blocking?2.2f:attack>0?2f:5.7f;
+            float speed=blocking?2.2f:attack>0?2f:sprinting&&stamina>2?8.2f:4.8f;
             move(dx*speed*dt,dz*speed*dt);
         }
-        // Snapshot iteration: a death resets the area, so stop this tick if it happens.
         for(Enemy e:new ArrayList<>(enemies)){
             if(e.hp<=0)continue;
             e.flash=Math.max(0,e.flash-dt);e.cd=Math.max(0,e.cd-dt);
@@ -182,7 +216,7 @@ public final class Game {
             if(hit){int before=generation;hurt(s.damage);if(generation!=before)return;}
         }
         for(Iterator<Enemy> it=enemies.iterator();it.hasNext();){
-            Enemy e=it.next();if(e.hp<=0){it.remove();kills++;if(e.boss()){gateOpen=true;unlocked=Math.min(4,stage+1);skillIndex=Math.max(0,unlocked-1);hp=maxHp;flasks=3;shots.clear();say(stage==4?"O Eclipse caiu. Alcance o portal.":"Guardião vencido. "+SKILLS[skillIndex]+" disponível. Vá ao portal.");}}
+            Enemy e=it.next();if(e.hp<=0){it.remove();kills++;souls+=e.boss()?100+stage*60:12+stage*5;saveRequested=true;if(e.boss()){gateOpen=true;unlocked=Math.min(4,stage+1);skillIndex=Math.max(0,unlocked-1);hp=maxHp;flasks=3;shots.clear();say(stage==4?"O Eclipse caiu. Alcance o portal.":"Guardião vencido. "+SKILLS[skillIndex]+" disponível. Vá ao portal.");}}
         }
         if(enemies.isEmpty()&&!bossSpawned){bossSpawned=true;enemies.add(new Enemy(BOSS,stage,0,-15,190+stage*95));say(BOSSES[stage]+" despertou!");}
         if(gateOpen&&z<-19&&Math.abs(x)<4){
