@@ -1,3 +1,4 @@
+
 package br.com.limiar.cinzas;
 
 import android.content.SharedPreferences;
@@ -23,18 +24,21 @@ final class Renderer implements GLSurfaceView.Renderer {
     static final class Snapshot{
         final String area,notice,boss,skill;
         final float hp,maxHp,stamina,mana,bossHP,fps,x,z;
-        final int kills,flasks,stage;
+        final int kills,flasks,stage,souls,level,relics,weaponLevel;
         final boolean paused,finished,gate;
         Snapshot(Game g,float fps){
             area=Game.AREAS[g.stage];notice=g.noticeTime>0?g.notice:"";
             skill=g.unlocked>0?Game.SKILLS[g.skillIndex]:"Bloqueado";hp=g.hp;maxHp=g.maxHp;stamina=g.stamina;mana=g.mana;flasks=g.flasks;kills=g.kills;
-            stage=g.stage;this.fps=fps;x=g.x;z=g.z;paused=g.paused;finished=g.finished;gate=g.gateOpen;
+            stage=g.stage;souls=g.souls;level=g.level;relics=g.relics;weaponLevel=g.weaponLevel;this.fps=fps;x=g.x;z=g.z;paused=g.paused;finished=g.finished;gate=g.gateOpen;
             String b="";float h=0;for(Game.Enemy e:g.enemies)if(e.boss()){b=Game.BOSSES[e.bossKind];h=e.hp/e.maxHp;}
             boss=b;bossHP=h;
         }
     }
     Renderer(SharedPreferences prefs){
         this.prefs=prefs;game=new Game(prefs.getInt("stage",0),prefs.getInt("kills",0),prefs.getBoolean("won",false));
+        game.souls=prefs.getInt("souls",0);game.level=prefs.getInt("level",1);
+        game.relics=prefs.getInt("relics",0);game.weaponLevel=prefs.getInt("weaponLevel",1);
+        game.maxHp=100+game.stage*15+(game.level-1)*12;game.hp=game.maxHp;
         hud=new Snapshot(game,60);
     }
     private static int shader(int type,String source){
@@ -95,21 +99,22 @@ final class Renderer implements GLSurfaceView.Renderer {
         GLES20.glUniform3fv(fogLoc,1,fog,0);
         float follow=Math.min(1,raw*7);cameraX+=(game.x-cameraX)*follow;cameraZ+=(game.z-cameraZ)*follow;
         float yaw=(float)Math.toRadians(game.yaw);
-        Matrix.setLookAtM(view,0,cameraX+(float)Math.sin(yaw)*6.2f,8.2f,cameraZ+(float)Math.cos(yaw)*6.2f,cameraX,1.35f,cameraZ,0,1,0);
+        Matrix.setLookAtM(view,0,cameraX+(float)Math.sin(yaw)*5.6f,4.0f,cameraZ+(float)Math.cos(yaw)*5.6f,cameraX,1.65f,cameraZ,0,1,0);
         Matrix.multiplyMM(vp,0,projection,0,view,0);
         Matrix.setIdentityM(model,0);draw(map,model,1,1,1);
         at(gate,0,0,-21,1,game.gateOpen?1.1f:.45f,game.gateOpen?1.55f:.55f,game.gateOpen?1.35f:.55f);
-        float gait=(float)Math.sin(game.time*10)*27*Math.min(1,(float)Math.hypot(game.moveX,game.moveZ));
+        float gait=(float)Math.sin(game.time*(game.sprinting?14:9))*32*game.locomotion;
         actor(rigs[0],game.x,game.z,game.face,1,gait,game.attack>0?70*(float)Math.sin(game.attack/.46f*Math.PI):0,game.invulnerable>0?1.25f:1,game.roll>0,game.blocking);
         for(Game.Enemy e:game.enemies){
             float d=Game.dist(e.x,e.z,game.x,game.z);float walk=e.wind<=0&&d>e.reach()*.77f?(float)Math.sin(game.time*8+e.x)*23:0;
             actor(rigs[e.boss()?5+e.bossKind:e.type+1],e.x,e.z,e.face,e.scale(),walk,e.wind>0?80*(1-e.wind):0,e.flash>0?1.7f:1,false,false);
             if(e.wind>0)at(ring,e.x,.06f,e.z,e.boss()?Math.min(e.bossKind==2?7.5f:5.2f,7.5f):e.reach(),1.5f,.63f,.38f);
         }
+        for(Game.Loot l:game.loot)if(!l.collected)at(bolt,l.x,.45f+(float)Math.sin(game.time*2+l.x)*.13f,l.z,.65f,.75f,1.35f,1.6f);
         for(Game.Shot s:game.shots)at(bolt,s.x,s.bomb?.65f:1.1f,s.z,s.bomb?1.5f:1,1.5f,1.2f,.6f);
         if(game.skillFlash>0)at(ring,game.x,.055f,game.z,2.5f+(1-game.skillFlash/.65f)*4,.45f,1.7f,1.8f);
         hud=new Snapshot(game,fps);
     }
-    void save(){prefs.edit().putInt("stage",game.checkpoint).putInt("kills",game.kills).putBoolean("won",game.finished).apply();}
-    void newGame(){game.stage=game.checkpoint=game.kills=0;game.maxHp=100;game.finished=false;game.paused=false;game.makeArea();save();}
+    void save(){prefs.edit().putInt("stage",game.checkpoint).putInt("kills",game.kills).putBoolean("won",game.finished).putInt("souls",game.souls).putInt("level",game.level).putInt("relics",game.relics).putInt("weaponLevel",game.weaponLevel).apply();}
+    void newGame(){game.stage=game.checkpoint=game.kills=0;game.maxHp=100;game.souls=0;game.level=1;game.relics=0;game.weaponLevel=1;game.finished=false;game.paused=false;game.makeArea();save();}
 }
