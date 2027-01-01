@@ -1,3 +1,4 @@
+
 package br.com.limiar.cinzas;
 
 import java.util.Random;
@@ -68,17 +69,17 @@ final class Models {
         return new Rig(body,arm,leg,weapon,shield);
     }
     static Mesh area(Game g){
-        Mesh m=new Mesh();Random r=new Random(924+g.stage);
-        int stone=new int[]{0x56635B,0x545866,0x756B61,0x586650,0x665C70}[g.stage];
-        m.box(0,-.30f,0,34,.5f,46,0x383B39);
-        for(int x=-16;x<=16;x+=2)for(int z=-22;z<=22;z+=2){
+        Mesh m=new Mesh();Random r=new Random(924+g.stage+(g.inDungeon?1000+g.dungeonType*333:0));
+        int stone=g.inDungeon?(g.dungeonType==0?0x424B4B:0x41415E):new int[]{0x56635B,0x545866,0x756B61,0x586650,0x665C70}[g.stage];
+        m.box(0,-.30f,0,50,.5f,70,0x383B39);
+        for(int x=-24;x<=24;x+=2)for(int z=-34;z<=34;z+=2){
             int v=r.nextInt(24)+30;int c=(v<<16)|((v+6)<<8)|(v+4);
             m.box(x,-.025f,z,1.94f,.07f,1.94f,c);
         }
-        for(int x=-16;x<=16;x+=2)for(int s:new int[]{-1,1})for(int h=0;h<4;h++)
-            m.stone(x,h*.75f+.375f,s*22.3f,1.94f,.73f,.8f,stone);
-        for(int z=-22;z<=22;z+=2)for(int s:new int[]{-1,1})for(int h=0;h<4;h++)
-            m.stone(s*16.3f,h*.75f+.375f,z,.8f,.73f,1.94f,stone);
+        for(int x=-24;x<=24;x+=2)for(int s:new int[]{-1,1})for(int h=0;h<4;h++)
+            m.stone(x,h*.75f+.375f,s*34.3f,1.94f,.73f,.8f,stone);
+        for(int z=-34;z<=34;z+=2)for(int s:new int[]{-1,1})for(int h=0;h<4;h++)
+            m.stone(s*24.3f,h*.75f+.375f,z,.8f,.73f,1.94f,stone);
         for(Game.Wall w:g.walls){
             int rows=Math.max(1,(int)(w.h/.55f)),cols=Math.max(1,(int)(w.w/.9f));
             for(int y=0;y<rows;y++)for(int i=0;i<cols;i++)
@@ -91,6 +92,107 @@ final class Models {
         for(int i=0;i<11;i++){double a=Math.PI*i/10;float x=(float)Math.cos(a)*3.1f,y=4.6f+(float)Math.sin(a)*2.4f;m.stone(x,y,-21,.99f,.80f,1.4f,stone);}
         m.stone(0,.18f,18,2.8f,.35f,2.6f,stone);m.stone(0,.53f,18,1.75f,.38f,1.6f,0x877B52);
         for(int i=0;i<20;i++){double a=2*Math.PI*i/20;float x=(float)Math.cos(a)*6,z=-13+(float)Math.sin(a)*6;m.box(x,.025f,z,.45f,.08f,.45f,0x7C7657);}
+        // Procedural forest and abandoned architecture; deterministic per area.
+        // Keep the central road clear so the player and bosses can navigate.
+        for(int i=0;i<(g.inDungeon?0:105);i++){
+            float tx=-22.5f+r.nextFloat()*45f;
+            float tz=-31f+r.nextFloat()*62f;
+            if(Math.abs(tx)<4.4f || !g.free(tx,tz,.95f))continue;
+            float height=2.5f+r.nextFloat()*3.4f;
+            // Faceted trunks, branches and layered conifer canopies.
+            m.stone(tx,height*.34f,tz,.37f,height*.68f,.37f,0x554A3C);
+            for(int layer=0;layer<3;layer++){
+                float y=height*.48f+layer*height*.19f;
+                float width=(1.65f-layer*.39f)*(height/4f);
+                int green=layer==0?0x304B3D:layer==1?0x3D5944:0x47634B;
+                m.loft(tx,0,tz,new float[][]{{y,width*.66f,width*.66f,0},{y+height*.22f,.04f,.04f,0}},green);
+            }
+        }
+        // V6: clustered undergrowth, stone paths and weathered forest debris.
+        if(!g.inDungeon){
+            for(int i=0;i<270;i++){
+                float bx=-23f+r.nextFloat()*46f;
+                float bz=-32f+r.nextFloat()*64f;
+                if(Math.abs(bx)<3.8f || !g.free(bx,bz,.32f))continue;
+                float height=.12f+r.nextFloat()*.43f;
+                int foliage=(i%3==0)?0x52644B:(i%3==1)?0x435A43:0x6D7655;
+                m.loft(bx,0,bz,new float[][]{{0,.22f,.22f,0},{height,.02f,.02f,0}},foliage);
+                if(i%5==0)m.stone(bx+.3f,.10f,bz,.36f,.19f,.32f,0x777367);
+            }
+            for(int i=0;i<30;i++){
+                float bz=-18f+i*1.2f;
+                float bx=(float)Math.sin(i*.42f)*.8f;
+                m.stone(bx,.02f,bz,.72f,.06f,.50f,i%3==0?0x7D7565:0x645F55);
+            }
+        }
+        // V8 work: layered woodland details with explicit placement checks.
+        // All props are decorative and avoid the central combat corridor.
+        if(!g.inDungeon){
+            for(int i=0;i<38;i++){
+                float px=-14f+r.nextFloat()*28f;
+                float pz=-19f+r.nextFloat()*38f;
+                if(Math.abs(px)<4.6f || !g.free(px,pz,.9f))continue;
+                float height=.9f+r.nextFloat()*1.4f;
+                int bark=(i%2==0)?0x524639:0x64513F;
+                m.stone(px,height*.45f,pz,.16f,height*.9f,.16f,bark);
+                // Broadleaf shrubs: three interleaved crowns with distinct tones.
+                for(int layer=0;layer<3;layer++){
+                    float cy=height*.55f+layer*.27f;
+                    float spread=.66f-layer*.12f;
+                    m.loft(px,0,pz,new float[][]{
+                        {cy-.25f,spread*.54f,spread*.58f,0},
+                        {cy,spread,spread*.86f,0},
+                        {cy+.32f,spread*.50f,spread*.52f,0},
+                        {cy+.46f,.02f,.02f,0}
+                    },layer==0?0x314E3A:layer==1?0x416348:0x527454);
+                }
+            }
+            // Weathered camp remains: small timber frames and broken crates.
+            for(int i=0;i<6;i++){
+                float cx=(i%2==0?-1:1)*(9.2f+(i%3)*1.5f);
+                float cz=-16f+i*6.1f;
+                if(!g.free(cx,cz,1.7f))continue;
+                m.box(cx,.13f,cz,1.55f,.26f,1.25f,0x59483A);
+                for(int side:new int[]{-1,1}){
+                    m.box(cx+side*.65f,.68f,cz,.15f,.98f,.16f,0x735C45);
+                    m.box(cx,.68f,cz+side*.49f,1.4f,.15f,.13f,0x6B5843);
+                }
+                m.stone(cx,.28f,cz+.83f,.48f,.55f,.52f,0x65635B);
+                m.stone(cx+.7f,.18f,cz+.92f,.44f,.34f,.35f,0x817867);
+            }
+        }
+        // Distinct ruined towers, broken pillars and raised stonework.
+        for(int i=0;i<8;i++){
+            float rx=(i%2==0?-1:1)*(11.7f+r.nextFloat()*2.5f);
+            float rz=-17f+i*4.8f;
+            if(!g.free(rx,rz,1.1f))continue;
+            float h=2.2f+r.nextFloat()*3.6f;
+            m.stone(rx,h*.5f,rz,1.2f,h,1.2f,stone);
+            m.stone(rx,h+.15f,rz,1.5f,.30f,1.5f,0x898375);
+            m.stone(rx+.7f,.28f,rz+.5f,1.1f,.55f,.8f,0x625F57);
+        }
+        // Small wildlife silhouettes in non-combat pockets.
+        for(int i=0;i<(g.inDungeon?0:9);i++){
+            float ax=(i%2==0?-1:1)*(7.8f+r.nextFloat()*5f);
+            float az=-16f+i*3.8f;
+            if(!g.free(ax,az,.65f))continue;
+            m.stone(ax,.36f,az,.7f,.52f,.38f,0x746F5E);
+            m.stone(ax+.27f,.62f,az-.12f,.27f,.31f,.29f,0x89816D);
+            for(int j=-1;j<=1;j+=2){m.stone(ax+j*.21f,.12f,az+.15f,.10f,.23f,.11f,0x514D43);}
+        }
+        if(g.inDungeon){
+            // Dungeon-specific masonry, ceiling fragments, and ritual markers.
+            int pillar=g.dungeonType==0?0x55665B:0x77718C;
+            for(int j=-3;j<=3;j++)for(int side=-1;side<=1;side+=2){
+                float zz=j*5.5f;
+                m.stone(side*13,2.2f,zz,1.0f,4.4f,1.0f,pillar);
+                m.stone(side*13,4.55f,zz,1.6f,.35f,1.6f,0x7D7B83);
+            }
+            for(int i=0;i<11;i++){
+                float zz=-16+i*3.2f;
+                m.stone(0,.05f,zz,1.0f,.1f,.65f,g.dungeonType==0?0x667F64:0x7974A0);
+            }
+        }
         m.upload();return m;
     }
 }
